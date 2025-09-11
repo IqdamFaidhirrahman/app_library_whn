@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
-import 'package:library_whn/models/koleksi.dart';
-import 'package:library_whn/services/koleksi_service.dart';
+import 'package:library_whn/data/models/koleksi.dart';
+import 'package:library_whn/logic/koleksi/koleksi_bloc.dart';
+import 'package:library_whn/logic/koleksi/koleksi_event.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class DetailBuku extends StatefulWidget {
-  final Koleksi book; // terima data buku dari halaman sebelumnya
-
+  final Koleksi book;
   const DetailBuku({super.key, required this.book});
 
   @override
@@ -16,7 +17,7 @@ class DetailBuku extends StatefulWidget {
 class _DetailBukuState extends State<DetailBuku> {
   final TextEditingController _namaController = TextEditingController();
   final TextEditingController _tanggalController = TextEditingController();
-  String? _nrm; // ini yg akan dikirim ke API
+  String? _nrm;
 
   @override
   void initState() {
@@ -27,9 +28,8 @@ class _DetailBukuState extends State<DetailBuku> {
   Future<void> _loadMahasiswa() async {
     final prefs = await SharedPreferences.getInstance();
     setState(() {
-      _namaController.text =
-          prefs.getString('namam') ?? ""; // isi nama otomatis
-      _nrm = prefs.getString('nrm') ?? "20251901002"; // simpan nrm
+      _namaController.text = prefs.getString('namam') ?? "";
+      _nrm = prefs.getString('nrm') ?? "20251901002";
     });
   }
 
@@ -47,7 +47,7 @@ class _DetailBukuState extends State<DetailBuku> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    // Cover Buku
+                    // Cover
                     ClipRRect(
                       borderRadius: BorderRadius.circular(8),
                       child: Image.network(
@@ -60,19 +60,24 @@ class _DetailBukuState extends State<DetailBuku> {
                           height: 280,
                           width: 200,
                           color: Colors.grey[300],
-                          child: const Icon(Icons.broken_image, size: 50),
+                          child: const Icon(Icons.broken_image,
+                              size: 50, color: Colors.white),
                         ),
                       ),
                     ),
+
                     const SizedBox(height: 16),
 
-                    // Judul Buku
+                    // Judul
                     Text(
                       widget.book.judul,
                       style: const TextStyle(
-                          fontSize: 20, fontWeight: FontWeight.bold),
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                      ),
                       textAlign: TextAlign.center,
                     ),
+
                     const SizedBox(height: 8),
 
                     // Penulis
@@ -81,9 +86,10 @@ class _DetailBukuState extends State<DetailBuku> {
                       style: const TextStyle(fontSize: 14, color: Colors.grey),
                       textAlign: TextAlign.center,
                     ),
+
                     const SizedBox(height: 16),
 
-                    // Info Tambahan
+                    // Info tambahan
                     Card(
                       color: Colors.white,
                       elevation: 2,
@@ -96,13 +102,13 @@ class _DetailBukuState extends State<DetailBuku> {
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                           children: [
-                            _infoItem('Kode', widget.book.kode),
+                            _infoItem("Penerbit", widget.book.kode),
                             _divider(),
                             _infoItem('Status', widget.book.status ?? "-"),
                             _divider(),
-                            _infoItem('Lokasi', widget.book.lokasi ?? "-"),
+                            _infoItem("Lokasi", widget.book.lokasi ?? "-"),
                             _divider(),
-                            _infoItem('Topik', widget.book.topik),
+                            _infoItem("Topik", widget.book.topik),
                           ],
                         ),
                       ),
@@ -110,14 +116,22 @@ class _DetailBukuState extends State<DetailBuku> {
                     const SizedBox(height: 20),
 
                     // Deskripsi
-                    Text(
-                      widget.book.deskripsi?.isNotEmpty == true
-                          ? widget.book.deskripsi!
-                          : 'Tidak ada deskripsi untuk buku ini.',
-                      style: const TextStyle(fontSize: 14),
-                      textAlign: TextAlign.justify,
+                    const Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        "Deskripsi",
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
                     ),
-                    const SizedBox(height: 80),
+                    const SizedBox(height: 8),
+                    Text(
+                      widget.book.deskripsi ?? "Tidak ada deskripsi",
+                      textAlign: TextAlign.justify,
+                      style: const TextStyle(fontSize: 14),
+                    ),
                   ],
                 ),
               ),
@@ -242,9 +256,9 @@ class _DetailBukuState extends State<DetailBuku> {
                   cursorColor: const Color(0xFF135EA2),
                   decoration: InputDecoration(
                     labelText: "Nama",
-                    focusedBorder: OutlineInputBorder(
-                      borderSide: const BorderSide(color: Color(0xFF135EA2)),
-                      borderRadius: BorderRadius.circular(8),
+                    focusedBorder: const OutlineInputBorder(
+                      borderSide: BorderSide(color: Color(0xFF135EA2)),
+                      borderRadius: BorderRadius.all(Radius.circular(8)),
                     ),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(8),
@@ -252,7 +266,6 @@ class _DetailBukuState extends State<DetailBuku> {
                   ),
                 ),
                 const SizedBox(height: 12),
-
                 // Tanggal Pengambilan
                 TextField(
                   controller: _tanggalController,
@@ -272,10 +285,11 @@ class _DetailBukuState extends State<DetailBuku> {
                   cursorColor: const Color(0xFF135EA2),
                   decoration: InputDecoration(
                     labelText: "Tanggal Pengambilan",
-                    hintText: "Masukan Tanggal Pengambilan",
-                    focusedBorder: OutlineInputBorder(
-                      borderSide: const BorderSide(color: Color(0xFF135EA2)),
-                      borderRadius: BorderRadius.circular(8),
+                    suffixIcon: const Icon(Icons.calendar_today,
+                        color: Color(0xFF135EA2)),
+                    focusedBorder: const OutlineInputBorder(
+                      borderSide: BorderSide(color: Color(0xFF135EA2)),
+                      borderRadius: BorderRadius.all(Radius.circular(8)),
                     ),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(8),
@@ -287,8 +301,8 @@ class _DetailBukuState extends State<DetailBuku> {
             actions: [
               isLoading
                   ? const SizedBox(
-                      height: 35,
                       width: 35,
+                      height: 35,
                       child: CircularProgressIndicator(
                         strokeWidth: 3,
                         color: Color(0xFF135EA2),
@@ -305,8 +319,9 @@ class _DetailBukuState extends State<DetailBuku> {
                         if (_nrm == null || _tanggalController.text.isEmpty) {
                           ScaffoldMessenger.of(parentContext).showSnackBar(
                             const SnackBar(
-                                content: Text(
-                                    "Data mahasiswa atau tanggal belum lengkap!")),
+                              content:
+                                  Text("Data mahasiswa/tanggal belum lengkap"),
+                            ),
                           );
                           return;
                         }
@@ -316,11 +331,14 @@ class _DetailBukuState extends State<DetailBuku> {
 
                         setState(() => isLoading = true);
                         try {
-                          await KoleksiService.ajukanPeminjaman(
-                            nrm: _nrm!,
-                            tanggalPengambilan: _tanggalController.text,
-                            kode: widget.book.kode,
-                          );
+                          // kirim ke Bloc
+                          context.read<KoleksiBloc>().add(
+                                AjukanPeminjaman(
+                                  nrm: _nrm!,
+                                  kode: widget.book.kode,
+                                  tanggalPengambilan: _tanggalController.text,
+                                ),
+                              );
 
                           if (!mounted) return;
 
@@ -341,13 +359,11 @@ class _DetailBukuState extends State<DetailBuku> {
                           if (mounted) setState(() => isLoading = false);
                         }
                       },
-                      child: const Text(
-                        "Ajukan",
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
-                        ),
-                      ),
+                      child: const Text("Ajukan",
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white,
+                          )),
                     ),
             ],
           ),

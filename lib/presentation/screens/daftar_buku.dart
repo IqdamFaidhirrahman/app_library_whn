@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:library_whn/screens/detail_buku.dart';
-import 'package:library_whn/services/koleksi_service.dart';
-import 'package:library_whn/models/koleksi.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:library_whn/data/models/koleksi.dart';
+import 'package:library_whn/presentation/screens/detail_buku.dart';
+import 'package:library_whn/logic/koleksi/koleksi_bloc.dart';
+import 'package:library_whn/logic/koleksi/koleksi_event.dart';
+import 'package:library_whn/logic/koleksi/koleksi_state.dart';
 
 class DaftarBuku extends StatefulWidget {
   const DaftarBuku({super.key});
@@ -13,30 +16,13 @@ class DaftarBuku extends StatefulWidget {
 class _DaftarBukuState extends State<DaftarBuku> {
   String searchQuery = '';
   String selectedKategori = 'Semua';
-  late Future<List<Koleksi>> futureBooks;
   List<Koleksi> allBooks = [];
-  List<String> kategoriList = ['Semua']; // default
-  bool isKategoriReady = false;
+  List<String> kategoriList = ['Semua'];
 
   @override
   void initState() {
     super.initState();
-    futureBooks = KoleksiService.fetchByKategori("buku").then((books) {
-      allBooks = books;
-
-      // Ambil topik unik dari semua buku
-      final topikSet = <String>{};
-      for (var b in allBooks) {
-        if ((b.topik).isNotEmpty) topikSet.add(b.topik);
-      }
-
-      // Update kategoriList hanya sekali di sini
-      kategoriList = ['Semua', ...topikSet];
-      isKategoriReady = true;
-
-      setState(() {}); // update UI setelah kategori siap
-      return books; // tetap return agar futureBooks berisi data
-    });
+    context.read<KoleksiBloc>().add(const GetKoleksiByKategori("buku"));
   }
 
   @override
@@ -48,46 +34,45 @@ class _DaftarBukuState extends State<DaftarBuku> {
           children: [
             _buildHeader(context),
 
-            // SEARCH + DROPDOWN
             Padding(
               padding: const EdgeInsets.all(16.0),
               child: Row(
                 children: [
-                  Expanded(
-                    flex: 3,
-                    child: _buildSearchBox(),
-                  ),
+                  Expanded(flex: 3, child: _buildSearchBox()),
                   const SizedBox(width: 8),
                   Expanded(flex: 2, child: _buildDropdown()),
                 ],
               ),
             ),
 
-            // LIST BUKU
             Expanded(
-              child: FutureBuilder<List<Koleksi>>(
-                future: futureBooks,
-                builder: (context, snapshot) {
-                  if (snapshot.connectionState == ConnectionState.waiting) {
+              child: BlocBuilder<KoleksiBloc, KoleksiState>(
+                builder: (context, state) {
+                  if (state is KoleksiLoading) {
                     return const Center(
                         child: CircularProgressIndicator(
                             color: Color(0xFF135EA2)));
-                  } else if (snapshot.hasError) {
-                    return Center(child: Text("Error: ${snapshot.error}"));
-                  } else if (!snapshot.hasData || snapshot.data!.isEmpty) {
-                    return const Center(
-                        child: Text("Tidak ada buku ditemukan"));
-                  } else {
+                  } else if (state is KoleksiLoaded) {
+                    allBooks = state.koleksiByKategori['buku'] ?? [];
+
+                    final topikSet =
+                        {for (var b in allBooks) if (b.topik.isNotEmpty) b.topik};
+                    kategoriList = ['Semua', ...topikSet];
+
                     final filteredBooks = allBooks.where((b) {
                       final cocokKategori = selectedKategori == 'Semua' ||
                           b.topik == selectedKategori;
                       final cocokSearch =
-                          (b.judul.toLowerCase()).contains(searchQuery) ||
-                              (b.penulis.toLowerCase()).contains(searchQuery);
+                          b.judul.toLowerCase().contains(searchQuery) ||
+                              b.penulis.toLowerCase().contains(searchQuery);
                       return cocokKategori && cocokSearch;
                     }).toList();
 
                     return _buildBookList(filteredBooks);
+                  } else if (state is KoleksiError) {
+                    return Center(child: Text("Error: ${state.message}"));
+                  } else {
+                    return const Center(child: Text("Tidak ada buku ditemukan"));
                   }
                 },
               ),
@@ -98,7 +83,6 @@ class _DaftarBukuState extends State<DaftarBuku> {
     );
   }
 
-  // 🔹 pisahkan widget kecil biar rapi
   Widget _buildSearchBox() {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12),

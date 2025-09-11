@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:library_whn/services/koleksi_service.dart';
-import 'package:library_whn/screens/daftar_buku.dart';
-import 'package:library_whn/screens/daftar_jurnal.dart';
-import 'package:library_whn/screens/daftar_skripsi.dart';
+import 'package:library_whn/logic/koleksi/koleksi_bloc.dart';
+import 'package:library_whn/logic/koleksi/koleksi_event.dart';
+import 'package:library_whn/logic/koleksi/koleksi_state.dart';
+import 'package:library_whn/presentation/screens/daftar_buku.dart';
+import 'package:library_whn/presentation/screens/daftar_jurnal.dart';
+import 'package:library_whn/presentation/screens/daftar_skripsi.dart';
 
 class MenuPage extends StatefulWidget {
   const MenuPage({super.key});
@@ -13,28 +16,17 @@ class MenuPage extends StatefulWidget {
 }
 
 class _MenuPageState extends State<MenuPage> {
-  late Future<int> jumlahBuku;
-  late Future<int> jumlahJurnal;
-  late Future<int> jumlahSkripsi;
-
   @override
   void initState() {
     super.initState();
-    jumlahBuku = _fetchCount("buku");
-    jumlahJurnal = _fetchCount("jurnal");
-    jumlahSkripsi = _fetchCount("skripsi");
-  }
-
-  Future<int> _fetchCount(String kategori) async {
-    final list = await KoleksiService.fetchByKategori(kategori);
-    return list.length;
+    final bloc = context.read<KoleksiBloc>();
+    bloc.add(const GetKoleksiByKategori("buku"));
+    bloc.add(const GetKoleksiByKategori("jurnal"));
+    bloc.add(const GetKoleksiByKategori("skripsi"));
   }
 
   void _navigateTo(BuildContext context, Widget page) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => page),
-    );
+    Navigator.push(context, MaterialPageRoute(builder: (_) => page));
   }
 
   @override
@@ -43,7 +35,6 @@ class _MenuPageState extends State<MenuPage> {
       backgroundColor: Colors.white,
       body: Stack(
         children: [
-          /// Background gambar segitiga biru
           Align(
             alignment: Alignment.bottomCenter,
             child: AspectRatio(
@@ -64,22 +55,25 @@ class _MenuPageState extends State<MenuPage> {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                   children: [
-                    _buildFutureMenuItem(
-                      future: jumlahBuku,
+                    _buildBlocMenuItem(
+                      context,
+                      kategori: "buku",
                       icon: Icons.book_outlined,
                       title: "Buku",
                       suffix: "Buku",
                       onTap: () => _navigateTo(context, const DaftarBuku()),
                     ),
-                    _buildFutureMenuItem(
-                      future: jumlahJurnal,
+                    _buildBlocMenuItem(
+                      context,
+                      kategori: "jurnal",
                       icon: Icons.article_outlined,
                       title: "Jurnal",
                       suffix: "Jurnal",
                       onTap: () => _navigateTo(context, const DaftarJurnal()),
                     ),
-                    _buildFutureMenuItem(
-                      future: jumlahSkripsi,
+                    _buildBlocMenuItem(
+                      context,
+                      kategori: "skripsi",
                       icon: Icons.description_outlined,
                       title: "Dokumen Skripsi",
                       suffix: "Dokumen Skripsi",
@@ -170,17 +164,21 @@ class _MenuPageState extends State<MenuPage> {
     );
   }
 
-  Widget _buildFutureMenuItem({
-    required Future<int> future,
+  Widget _buildBlocMenuItem(
+    BuildContext context, {
+    required String kategori,
     required IconData icon,
     required String title,
     required String suffix,
     required VoidCallback onTap,
   }) {
-    return FutureBuilder<int>(
-      future: future,
-      builder: (context, snapshot) {
-        final count = snapshot.data ?? 0;
+    return BlocBuilder<KoleksiBloc, KoleksiState>(
+      bloc: BlocProvider.of<KoleksiBloc>(context),
+      builder: (context, state) {
+        int count = 0;
+        if (state is KoleksiLoaded) {
+          count = state.koleksiByKategori[kategori]?.length ?? 0;
+        }
         return _buildMenuItem(
           icon: icon,
           title: title,

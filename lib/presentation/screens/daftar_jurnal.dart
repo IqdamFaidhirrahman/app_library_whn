@@ -1,38 +1,27 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../logic/koleksi/koleksi_bloc.dart';
+import '../../logic/koleksi/koleksi_event.dart';
+import '../../logic/koleksi/koleksi_state.dart';
 
-import '../services/koleksi_service.dart';
-import '../models/koleksi.dart'; // ada model Koleksi
-
-class DaftarSkripsi extends StatefulWidget {
-  const DaftarSkripsi({super.key});
+class DaftarJurnal extends StatefulWidget {
+  const DaftarJurnal({super.key});
 
   @override
-  State<DaftarSkripsi> createState() => _DaftarSkripsiState();
+  State<DaftarJurnal> createState() => _DaftarJurnalState();
 }
 
-class _DaftarSkripsiState extends State<DaftarSkripsi> {
+class _DaftarJurnalState extends State<DaftarJurnal> {
   final TextEditingController _searchController = TextEditingController();
-
-  late Future<List<Koleksi>> futureSkripsi;
-  List<Koleksi> allSkripsi = [];
-  List<Koleksi> filteredList = [];
+  String searchQuery = '';
 
   @override
   void initState() {
     super.initState();
-    futureSkripsi = KoleksiService.fetchByKategori("skripsi");
-    _searchController.addListener(_onSearchChanged);
-  }
-
-  void _onSearchChanged() {
-    final query = _searchController.text.toLowerCase();
-    setState(() {
-      filteredList = allSkripsi.where((s) {
-        final title = s.judul.toLowerCase();
-        final author = s.penulis.toLowerCase();
-        return title.contains(query) || author.contains(query);
-      }).toList();
+    context.read<KoleksiBloc>().add(const GetKoleksiByKategori("jurnal"));
+    _searchController.addListener(() {
+      setState(() => searchQuery = _searchController.text.toLowerCase());
     });
   }
 
@@ -59,57 +48,53 @@ class _DaftarSkripsiState extends State<DaftarSkripsi> {
       ),
       body: Column(
         children: [
-          // Search Bar
+          // Search bar
           Padding(
             padding: const EdgeInsets.all(12),
-            child: Row(
-              children: [
-                Expanded(
-                  flex: 3,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(30),
-                      border: Border.all(color: Colors.grey.shade300),
-                    ),
-                    child: TextField(
-                      controller: _searchController,
-                      decoration: const InputDecoration(
-                        hintText: "Cari skripsi disini...",
-                        border: InputBorder.none,
-                        icon: Icon(Icons.search, color: Colors.grey),
-                      ),
-                    ),
-                  ),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(30),
+                border: Border.all(color: Colors.grey.shade300),
+              ),
+              child: TextField(
+                controller: _searchController,
+                decoration: const InputDecoration(
+                  hintText: "Cari jurnal disini...",
+                  border: InputBorder.none,
+                  icon: Icon(Icons.search, color: Colors.grey),
                 ),
-              ],
+              ),
             ),
           ),
 
-          // List Skripsi
+          // List Jurnal via Bloc
           Expanded(
-            child: FutureBuilder<List<Koleksi>>(
-              future: futureSkripsi,
-              builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
+            child: BlocBuilder<KoleksiBloc, KoleksiState>(
+              builder: (context, state) {
+                if (state is KoleksiLoading) {
                   return const Center(child: CircularProgressIndicator());
-                } else if (snapshot.hasError) {
-                  return Center(
-                      child: Text("Error: ${snapshot.error.toString()}"));
-                } else if (!snapshot.hasData || snapshot.data!.isEmpty) {
-                  return const Center(
-                      child: Text("Tidak ada skripsi ditemukan"));
-                } else {
-                  allSkripsi = snapshot.data!;
-                  if (filteredList.isEmpty && _searchController.text.isEmpty) {
-                    filteredList = allSkripsi;
+                } else if (state is KoleksiError) {
+                  return Center(child: Text("Error: ${state.message}"));
+                } else if (state is KoleksiLoaded) {
+                  final allJurnal = state.koleksiByKategori['jurnal'] ?? [];
+                  final filtered = allJurnal.where((j) {
+                    final title = j.judul.toLowerCase();
+                    final author = j.penulis.toLowerCase();
+                    return title.contains(searchQuery) ||
+                        author.contains(searchQuery);
+                  }).toList();
+
+                  if (filtered.isEmpty) {
+                    return const Center(
+                        child: Text("Tidak ada jurnal ditemukan"));
                   }
 
                   return ListView.builder(
-                    itemCount: filteredList.length,
+                    itemCount: filtered.length,
                     itemBuilder: (context, index) {
-                      final jurnal = filteredList[index];
+                      final jurnal = filtered[index];
                       return Padding(
                         padding: const EdgeInsets.symmetric(
                             horizontal: 12, vertical: 6),
@@ -126,8 +111,6 @@ class _DaftarSkripsiState extends State<DaftarSkripsi> {
                             ],
                           ),
                           child: ListTile(
-                            contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 8),
                             title: Text(
                               jurnal.judul,
                               style: const TextStyle(
@@ -136,10 +119,8 @@ class _DaftarSkripsiState extends State<DaftarSkripsi> {
                             subtitle: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const SizedBox(height: 2),
                                 Text(jurnal.penulis,
                                     style: const TextStyle(fontSize: 12)),
-                                const SizedBox(height: 2),
                                 Text(
                                   "${jurnal.penerbit ?? '-'} (${jurnal.tahun ?? '-'})",
                                   style: const TextStyle(
@@ -151,19 +132,16 @@ class _DaftarSkripsiState extends State<DaftarSkripsi> {
                             ),
                             trailing: GestureDetector(
                               onTap: () => _openPDF(jurnal.filePdf),
-                              child: const Icon(
-                                Icons.picture_as_pdf,
-                                size: 32, // diperbesar
-                                color: Colors.blue,
-                              ),
+                              child: const Icon(Icons.picture_as_pdf,
+                                  size: 32, color: Colors.blue),
                             ),
                           ),
                         ),
                       );
                     },
                   );
-
                 }
+                return const SizedBox();
               },
             ),
           ),
@@ -209,7 +187,7 @@ Widget _buildHeader(BuildContext context) {
             ),
           ),
           const Text(
-            'Daftar Skripsi',
+            'Daftar Jurnal',
             textAlign: TextAlign.center,
             style: TextStyle(
               color: Color(0xFFFAFAFA),
